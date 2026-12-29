@@ -1,0 +1,6 @@
+{
+  "name": "طازج — نقرب الجودة إليك",
+  "description": "سوق إلكتروني متكامل لبيع وشراء الدجاج الطازج يربط محلات الدجاج بالعملاء مع لوحة تحكم للإدارة، بتجربة تطبيق هاتف أندرويد و iOS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
