@@ -5,6 +5,7 @@ import { SafeImage } from './SafeImage';
 import { CATEGORY_LABELS } from '../data/seed';
 import { useTazaj } from '../context/TazajContext';
 import { ReviewsSection } from './ReviewsSection';
+import { formatSDG, getCustomerPrice } from '../utils/pricing';
 
 interface ProductDetailSheetProps {
   product: ChickenProduct | null;
@@ -57,7 +58,8 @@ export const ProductDetailSheet: React.FC<ProductDetailSheetProps> = ({
 
   if (!product) return null;
 
-  const totalPrice = product.price * quantity;
+  const customerUnitPrice = getCustomerPrice(product.price);
+  const totalPrice = customerUnitPrice * quantity;
 
   return (
     <div
@@ -117,7 +119,7 @@ export const ProductDetailSheet: React.FC<ProductDetailSheetProps> = ({
                 )}
               </div>
               <div className="text-lg font-bold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
-                {product.price} ج.س
+                {formatSDG(customerUnitPrice)}
               </div>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed mt-2">
@@ -235,7 +237,7 @@ export const ProductDetailSheet: React.FC<ProductDetailSheetProps> = ({
             className="flex-1 min-h-[48px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-sm font-semibold flex items-center justify-between transition-colors"
           >
             <span>إضافة إلى السلة</span>
-            <span className="tabular-nums">{totalPrice} ج.س</span>
+            <span className="tabular-nums">{formatSDG(totalPrice)}</span>
           </button>
         </div>
       </div>

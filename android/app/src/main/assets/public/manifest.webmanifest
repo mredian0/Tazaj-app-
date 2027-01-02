@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "طازج — نجمع المحلات … نقرب الخيارات",
+  "short_name": "طازج",
+  "description": "سوق إلكتروني متكامل لبيع وشراء الفراخ الطازجة يربط محلات الفراخ بالعملاء.",
+  "start_url": "/",
+  "scope": "/",
+  "dir": "rtl",
+  "lang": "ar",
+  "display": "standalone",
+  "theme_color": "#047857",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

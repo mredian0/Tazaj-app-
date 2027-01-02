@@ -4,6 +4,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Crosshair,
+  FileImage,
+  Loader2,
+  Map as MapIcon,
   MapPin,
   Navigation,
   Plus,
@@ -19,13 +23,24 @@ import { CATEGORY_LABELS, TAZAJ_IMAGES } from '../data/seed';
 import {
   ChickenProduct,
   MerchantShop,
+  Order,
   OrderStatus,
   ProductCategory,
 } from '../types';
 import { SafeImage } from './SafeImage';
+import { formatSDG, getCustomerPrice } from '../utils/pricing';
 import { ProductDetailSheet } from './ProductDetailSheet';
 import { OrderTrackingSheet } from './OrderTrackingSheet';
 import { ShopReviewsSheet } from './ShopReviewsSheet';
+import { ShopsExplorerMap, hasGoogleMapsKey } from './GoogleMapsView';
+import {
+  LatLngPoint,
+  buildGoogleMapsPlaceUrl,
+  calculateDistanceKm,
+  isValidCoordinatePair,
+  requestCurrentPosition,
+  resolveShopCoordinates,
+} from '../utils/geo';
 
 interface CustomerMarketplaceProps {
   activeSection: 'market' | 'shops' | 'orders';
@@ -54,19 +69,25 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
   onRequireLogin,
   notificationAction,
 }) => {
-  const { products, shops, orders, reviews, currentUser, addToCart } = useTazaj();
+  const { products, shops, orders, reviews, banners, currentUser, addToCart } =
+    useTazaj();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory>('all');
   const [selectedShopId, setSelectedShopId] = useState<string>('all');
   const [detailProduct, setDetailProduct] = useState<ChickenProduct | null>(null);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
+  const [previewReceiptOrder, setPreviewReceiptOrder] = useState<Order | null>(null);
   const [reviewShopModal, setReviewShopModal] = useState<{
     shop: MerchantShop;
     openForm?: boolean;
   } | null>(null);
   const [adVisible, setAdVisible] = useState(true);
   const [activeAdIndex, setActiveAdIndex] = useState(0);
+  const [shopsViewMode, setShopsViewMode] = useState<'list' | 'map'>('list');
+  const [customerGps, setCustomerGps] = useState<LatLngPoint | null>(null);
+  const [isLocatingCustomer, setIsLocatingCustomer] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!notificationAction) return;
@@ -94,51 +115,18 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
     return map;
   }, [reviews]);
 
-  const adBanners: {
-    id: string;
-    kicker: string;
-    title: string;
-    subtitle: string;
-    ctaLabel: string;
-    targetCategory: ProductCategory;
-    imageUrl: string;
-  }[] = [
-    {
-      id: 'ad_free_delivery',
-      kicker: 'عرض طازج الحصري · لفترة محدودة',
-      title: 'توصيل مبرد مجاني للطلبات فوق 120 ج.س',
-      subtitle: 'اطلب تشكيلة الدجاج الطازج من المحلات المعتمدة مع حفظ البرودة حتى باب بيتك.',
-      ctaLabel: 'اطلب الآن',
-      targetCategory: 'all',
-      imageUrl: TAZAJ_IMAGES.hero,
-    },
-    {
-      id: 'ad_marinated',
-      kicker: 'إعلان متاجر طازج · تحضير يومي',
-      title: 'تشكيلة الشيش طاووق والمتبل الجاهز للشوي',
-      subtitle: 'صدور طازجة متبلة بزيت الزيتون البكر والليمون والبابريكا جاهزة مباشرة على النار.',
-      ctaLabel: 'تصفح المتبل',
-      targetCategory: 'marinated',
-      imageUrl: TAZAJ_IMAGES.marinated,
-    },
-    {
-      id: 'ad_whole_fresh',
-      kicker: 'جودة مضمونة · ذبح اليوم',
-      title: 'تقطيع مجاني حسب اختيارك مع كل طلب',
-      subtitle: 'اختر التقطيع المناسب للشواية أو الكبسة أو الشاورما مباشرة قبل إتمام السلة.',
-      ctaLabel: 'عروض الدجاج الكامل',
-      targetCategory: 'whole',
-      imageUrl: TAZAJ_IMAGES.whole,
-    },
-  ];
+  const activeBanners = useMemo(
+    () => banners.filter((b) => b.isActive),
+    [banners]
+  );
 
   useEffect(() => {
-    if (!adVisible || activeSection !== 'market') return;
+    if (!adVisible || activeSection !== 'market' || activeBanners.length <= 1) return;
     const timer = window.setInterval(() => {
-      setActiveAdIndex((prev) => (prev + 1) % adBanners.length);
+      setActiveAdIndex((prev) => (prev + 1) % activeBanners.length);
     }, 5500);
     return () => window.clearInterval(timer);
-  }, [adVisible, activeSection, adBanners.length]);
+  }, [adVisible, activeSection, activeBanners.length]);
 
   const approvedShops = useMemo(
     () => shops.filter((s) => s.status === 'approved'),
@@ -210,93 +198,200 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
     addToCart(product, product.cutOptions[0] ?? 'تجهيز قياسي', 1);
   };
 
+  const handleLocateCustomerForShops = async () => {
+    setGpsError(null);
+    setIsLocatingCustomer(true);
+    try {
+      const coords = await requestCurrentPosition();
+      setCustomerGps(coords);
+    } catch (err) {
+      setGpsError(
+        err instanceof Error ? err.message : 'تعذر تحديد موقعك الحالي.'
+      );
+    } finally {
+      setIsLocatingCustomer(false);
+    }
+  };
+
   if (activeSection === 'shops') {
+    const sortedShops = customerGps
+      ? [...approvedShops].sort((a, b) => {
+          const distA = calculateDistanceKm(customerGps, resolveShopCoordinates(a));
+          const distB = calculateDistanceKm(customerGps, resolveShopCoordinates(b));
+          return distA - distB;
+        })
+      : approvedShops;
+
     return (
       <section className="space-y-6">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-              محلات الدجاج المعتمدة
+              محلات الدواجن المعتمدة
             </h1>
             <p className="text-sm text-slate-500 mt-1">
-              متاجر مرخصة ومبردة بالكامل تخضع لمراقبة جودة طازج اليومية
+              متاجر مرخصة ومبردة بالكامل — حدد موقعك لمعرفة أقرب محل إليك
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onSectionChange('market')}
-            className="min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-          >
-            العودة للمنتجات
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={isLocatingCustomer}
+              onClick={() => void handleLocateCustomerForShops()}
+              className="min-h-[44px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              {isLocatingCustomer ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Crosshair className="w-4 h-4" />
+              )}
+              <span>{customerGps ? 'تحديث موقعي' : 'أقرب محل لموقعي'}</span>
+            </button>
+            {hasGoogleMapsKey() && approvedShops.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setShopsViewMode((m) => (m === 'map' ? 'list' : 'map'))
+                }
+                className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  shopsViewMode === 'map'
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <MapIcon className="w-4 h-4" />
+                <span>{shopsViewMode === 'map' ? 'عرض القائمة' : 'خريطة المحلات'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onSectionChange('market')}
+              className="min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              العودة للمنتجات
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {approvedShops.map((shop) => {
-            const shopProductCount = products.filter(
-              (p) => p.shopId === shop.id && p.isAvailable && p.isApprovedByAdmin
-            ).length;
-            return (
-              <div
-                key={shop.id}
-                className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden flex flex-col"
-              >
-                <div className="aspect-[16/9] bg-slate-100 overflow-hidden">
-                  <SafeImage
-                    src={shop.avatarUrl}
-                    alt={shop.name}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-base font-bold text-slate-900 truncate">
-                        {shop.name}
-                      </h2>
-                      <div className="flex items-center gap-1 text-xs font-semibold text-slate-800 tabular-nums shrink-0">
-                        <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-                        <span>{shop.rating > 0 ? shop.rating : 'جديد'}</span>
-                        {shop.reviewCount > 0 && (
-                          <span className="text-slate-500 font-normal">
-                            ({shop.reviewCount})
-                          </span>
+        {gpsError && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+            {gpsError}
+          </div>
+        )}
+
+        {shopsViewMode === 'map' && approvedShops.length > 0 && (
+          <ShopsExplorerMap
+            shops={sortedShops}
+            customerPoint={customerGps}
+            onBrowseShopProducts={(shopId) => {
+              setSelectedShopId(shopId);
+              onSectionChange('market');
+            }}
+          />
+        )}
+
+        {approvedShops.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center space-y-2.5">
+            <Store className="w-10 h-10 text-slate-300 mx-auto" />
+            <div className="text-base font-bold text-slate-900">
+              لا توجد محلات دواجن معتمدة حالياً
+            </div>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+              سيتم عرض المحلات هنا فور تسجيل التجار واعتمادهم من الإدارة.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {sortedShops.map((shop) => {
+              const shopProductCount = products.filter(
+                (p) => p.shopId === shop.id && p.isAvailable && p.isApprovedByAdmin
+              ).length;
+              const shopCoords = resolveShopCoordinates(shop);
+              const distKm = customerGps
+                ? calculateDistanceKm(customerGps, shopCoords)
+                : null;
+              const hasExactShopPin = isValidCoordinatePair(shop.lat, shop.lng);
+              return (
+                <div
+                  key={shop.id}
+                  className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden flex flex-col"
+                >
+                  <div className="aspect-[16/9] bg-slate-100 overflow-hidden">
+                    <SafeImage
+                      src={shop.avatarUrl}
+                      alt={shop.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-base font-bold text-slate-900 truncate">
+                          {shop.name}
+                        </h2>
+                        <div className="flex items-center gap-1 text-xs font-semibold text-slate-800 tabular-nums shrink-0">
+                          <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                          <span>{shop.rating > 0 ? shop.rating : 'جديد'}</span>
+                          {shop.reviewCount > 0 && (
+                            <span className="text-slate-500 font-normal">
+                              ({shop.reviewCount})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-xs text-slate-500 mt-1.5 flex items-center gap-1.5 flex-wrap">
+                        <span>{shop.city} - {shop.district}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">التوصيل {shop.deliveryMinutes} دقيقة</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{shopProductCount} منتجات</span>
+                        {distKm !== null && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-emerald-700 font-semibold tabular-nums">
+                              يبعد {distKm} كم
+                            </span>
+                          </>
                         )}
                       </div>
+                      {hasExactShopPin && (
+                        <a
+                          href={buildGoogleMapsPlaceUrl(shop.lat!, shop.lng!)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          <MapPin className="w-3.5 h-3.5" />
+                          <span>عرض موقع المحل على خرائط قوقل</span>
+                        </a>
+                      )}
                     </div>
-                    <div className="text-xs text-slate-500 mt-1.5 flex items-center gap-1.5 flex-wrap">
-                      <span>{shop.city} - {shop.district}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">التوصيل {shop.deliveryMinutes} دقيقة</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{shopProductCount} منتجات</span>
-                    </div>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedShopId(shop.id);
-                        onSectionChange('market');
-                      }}
-                      className="flex-1 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
-                    >
-                      عرض المنتجات
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setReviewShopModal({ shop, openForm: false })}
-                      className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-                    >
-                      تقييمات العملاء
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedShopId(shop.id);
+                          onSectionChange('market');
+                        }}
+                        className="flex-1 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                      >
+                        عرض المنتجات
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReviewShopModal({ shop, openForm: false })}
+                        className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                      >
+                        تقييمات العملاء
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
         <ShopReviewsSheet
           shop={reviewShopModal?.shop ?? null}
@@ -321,7 +416,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900">طلباتي</h1>
               <p className="text-sm text-slate-500 mt-1">
-                تابع حالة تجهيز وتوصيل طلبات الدجاج الطازج خطوة بخطوة
+                تابع حالة تجهيز وتوصيل طلبات الفراخ الطازجة خطوة بخطوة
               </p>
             </div>
             <button
@@ -353,7 +448,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
                 لا توجد طلبات سابقة
               </div>
               <p className="text-xs text-slate-500">
-                اطلب أول شحنة دجاج طازج من محلات طازج المعتمدة.
+                اطلب أول شحنة فراخ طازجة من محلات طازج المعتمدة.
               </p>
             </div>
           ) : (
@@ -435,7 +530,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
                             {item.productName} ({item.selectedCut})
                           </span>
                           <span className="tabular-nums font-medium text-slate-900">
-                            {item.price * item.quantity} ج.س
+                            {formatSDG(getCustomerPrice(item.price) * item.quantity)}
                           </span>
                         </div>
                       ))}
@@ -448,11 +543,21 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
                           <span className="truncate">{order.deliveryAddress}</span>
                         </div>
                         <div className="text-sm font-bold text-slate-900 tabular-nums shrink-0">
-                          {order.total} ج.س
+                          {formatSDG(order.total)}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {order.receiptImageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewReceiptOrder(order)}
+                            className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                          >
+                            <FileImage className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>إشعار التحويل</span>
+                          </button>
+                        )}
                         {order.status === 'delivered' && (
                           <button
                             type="button"
@@ -490,6 +595,49 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
           )}
         </section>
 
+        {previewReceiptOrder && previewReceiptOrder.receiptImageUrl && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="عرض إشعار التحويل البنكي"
+            onClick={() => setPreviewReceiptOrder(null)}
+          >
+            <div
+              className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 tabular-nums">
+                    إشعار تحويل الطلب #{previewReceiptOrder.orderNumber}
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    {previewReceiptOrder.paymentStatus === 'paid'
+                      ? 'تم تأكيد التحويل من الإدارة'
+                      : 'قيد مراجعة التحويل من الإدارة'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewReceiptOrder(null)}
+                  aria-label="إغلاق"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 bg-slate-50 flex items-center justify-center overflow-y-auto">
+                <SafeImage
+                  src={previewReceiptOrder.receiptImageUrl}
+                  alt={`إشعار تحويل الطلب ${previewReceiptOrder.orderNumber}`}
+                  className="max-h-[62vh] w-full object-contain rounded-xl"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
         <OrderTrackingSheet
           order={trackingOrder}
           onClose={() => setTrackingOrderId(null)}
@@ -509,7 +657,9 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
     );
   }
 
-  const currentAd = adBanners[activeAdIndex];
+  const safeAdIndex =
+    activeBanners.length > 0 ? activeAdIndex % activeBanners.length : 0;
+  const currentAd = activeBanners[safeAdIndex] ?? null;
 
   const handleAdCta = (targetCategory: ProductCategory) => {
     setSelectedCategory(targetCategory);
@@ -520,98 +670,102 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
     }
   };
 
+  const hasBannerDestination = Boolean(
+    currentAd &&
+      (currentAd.targetSection === 'shops' ||
+        (currentAd.targetCategory && currentAd.targetCategory !== 'all'))
+  );
+
+  const handleBannerTap = () => {
+    if (!currentAd || !hasBannerDestination) return;
+    if (currentAd.targetSection === 'shops') {
+      onSectionChange('shops');
+    } else if (currentAd.targetCategory && currentAd.targetCategory !== 'all') {
+      handleAdCta(currentAd.targetCategory);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Top Advertising Banner */}
+      {/* Top Image Advertising Banner */}
       {adVisible && currentAd && (
         <section
           aria-label="إعلانات وعروض طازج"
-          className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-emerald-950 text-white border border-emerald-900/40"
+          className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-slate-100 border border-slate-200/80 shadow-xs"
         >
-          <SafeImage
-            src={currentAd.imageUrl}
-            alt={currentAd.title}
-            className="absolute inset-0 w-full h-full object-cover opacity-40"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-l from-emerald-950/95 via-emerald-950/85 to-emerald-950/45"
-          />
-
-          <div className="relative z-10 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1.5 max-w-2xl pl-8 sm:pl-0">
-              <div className="text-[11px] sm:text-xs font-medium text-emerald-200">
-                {currentAd.kicker}
-              </div>
-              <h2 className="text-lg sm:text-xl font-bold text-white leading-snug [text-wrap:balance]">
-                {currentAd.title}
-              </h2>
-              <p className="text-xs sm:text-sm text-emerald-100/85 line-clamp-2 leading-relaxed">
-                {currentAd.subtitle}
-              </p>
-            </div>
-
-            <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleAdCta(currentAd.targetCategory)}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
-              >
-                {currentAd.ctaLabel}
-              </button>
-
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setActiveAdIndex(
-                      (prev) => (prev - 1 + adBanners.length) % adBanners.length
-                    )
-                  }
-                  aria-label="الإعلان السابق"
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setActiveAdIndex((prev) => (prev + 1) % adBanners.length)
-                  }
-                  aria-label="الإعلان التالي"
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
+          {hasBannerDestination ? (
             <button
               type="button"
-              onClick={() => setAdVisible(false)}
-              aria-label="إخفاء البانر الإعلاني"
-              className="absolute top-2.5 left-2.5 sm:static min-h-[40px] min-w-[40px] rounded-xl text-emerald-100/80 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors shrink-0"
+              onClick={handleBannerTap}
+              aria-label={currentAd.title || 'عرض إعلان طازج'}
+              className="block w-full focus:outline-none focus:ring-2 focus:ring-emerald-700"
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Slide Indicators */}
-          <div className="relative z-10 px-4 sm:px-6 pb-3 flex items-center gap-1.5">
-            {adBanners.map((ad, idx) => (
-              <button
-                key={ad.id}
-                type="button"
-                aria-label={`عرض الإعلان ${idx + 1}`}
-                onClick={() => setActiveAdIndex(idx)}
-                className={`h-1.5 rounded-full transition-all ${
-                  idx === activeAdIndex
-                    ? 'w-6 bg-emerald-300'
-                    : 'w-2 bg-white/30 hover:bg-white/50'
-                }`}
+              <SafeImage
+                src={currentAd.imageUrl}
+                alt={currentAd.title || 'بانر طازج الإعلاني'}
+                className="w-full h-44 sm:h-56 md:h-64 object-cover block"
               />
-            ))}
-          </div>
+            </button>
+          ) : (
+            <SafeImage
+              src={currentAd.imageUrl}
+              alt={currentAd.title || 'بانر طازج الإعلاني'}
+              className="w-full h-44 sm:h-56 md:h-64 object-cover block"
+            />
+          )}
+
+          <button
+            type="button"
+            onClick={() => setAdVisible(false)}
+            aria-label="إخفاء البانر الإعلاني"
+            className="absolute top-2.5 left-2.5 z-10 min-h-[36px] min-w-[36px] rounded-xl bg-slate-900/50 hover:bg-slate-900/70 text-white flex items-center justify-center transition-colors backdrop-blur-xs"
+          >
+            <X className="w-4 h-4" />
+          </button>
+
+          {activeBanners.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveAdIndex(
+                    (prev) =>
+                      (prev - 1 + activeBanners.length) % activeBanners.length
+                  )
+                }
+                aria-label="الإعلان السابق"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 min-h-[38px] min-w-[38px] rounded-xl bg-slate-900/45 hover:bg-slate-900/65 text-white flex items-center justify-center transition-colors backdrop-blur-xs"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveAdIndex((prev) => (prev + 1) % activeBanners.length)
+                }
+                aria-label="الإعلان التالي"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 min-h-[38px] min-w-[38px] rounded-xl bg-slate-900/45 hover:bg-slate-900/65 text-white flex items-center justify-center transition-colors backdrop-blur-xs"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/40 backdrop-blur-xs">
+                {activeBanners.map((ad, idx) => (
+                  <button
+                    key={ad.id}
+                    type="button"
+                    aria-label={`عرض الصورة ${idx + 1}`}
+                    onClick={() => setActiveAdIndex(idx)}
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === safeAdIndex
+                        ? 'w-5 bg-white'
+                        : 'w-1.5 bg-white/50 hover:bg-white/80'
+                    }`}
+                  />
+                ))}
+              </div>
+            </>
+          )}
         </section>
       )}
 
@@ -650,13 +804,13 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
       <section className="bg-white rounded-3xl border border-slate-200/80 overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
         <div className="lg:col-span-6 p-5 sm:p-8 flex flex-col justify-center space-y-4">
           <div className="text-xs font-medium text-emerald-700">
-            سوق طازج للدواجن · نقرب الجودة إليك
+            سوق طازج للدواجن · نجمع المحلات … نقرب الخيارات
           </div>
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-900 leading-tight [text-wrap:balance]">
-            دجاج طازج من المزرعة والمحلات المعتمدة إلى باب بيتك
+            فراخ طازجة من المزرعة والمحلات المعتمدة إلى باب بيتك
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed max-w-xl">
-            قارن أسعار محلات الدجاج الموثوقة، اختر التقطيع المناسب لوجبتك، وادفع إلكترونياً أو عند الاستلام مع توصيل مبرد سريع.
+            قارن أسعار محلات الدواجن الموثوقة، اختر التقطيع المناسب لوجبتك، وادفع إلكترونياً أو عند الاستلام مع توصيل مبرد سريع.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <a
@@ -670,7 +824,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
               onClick={() => onSectionChange('shops')}
               className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium whitespace-nowrap shrink-0 transition-colors"
             >
-              محلات الدجاج ({approvedShops.length})
+              محلات الدواجن ({approvedShops.length})
             </button>
           </div>
         </div>
@@ -678,7 +832,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
         <div className="lg:col-span-6 min-h-[200px] sm:min-h-[260px] bg-slate-100">
           <SafeImage
             src={TAZAJ_IMAGES.hero}
-            alt="تشكيلة دجاج طازج مبرد من سوق طازج"
+            alt="تشكيلة فراخ طازجة مبردة من سوق طازج"
             className="w-full h-full object-cover"
           />
         </div>
@@ -693,7 +847,7 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ابحث عن دجاج كامل، صدور، شيش طاووق أو اسم المحل..."
+              placeholder="ابحث عن فراخ كاملة، صدور، شيش طاووق أو اسم المحل..."
               className="w-full min-h-[44px] pr-10 pl-4 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/20 focus:border-emerald-700"
             />
           </div>
@@ -734,10 +888,14 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
         {visibleProducts.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center space-y-2">
             <div className="text-base font-semibold text-slate-900">
-              لا توجد منتجات مطابقة لبحثك
+              {approvedShops.length === 0
+                ? 'لا توجد منتجات معروضة حالياً'
+                : 'لا توجد منتجات مطابقة لبحثك'}
             </div>
             <p className="text-xs text-slate-500">
-              جرب تغيير التصنيف أو مسح نص البحث لعرض جميع منتجات الدجاج الطازج.
+              {approvedShops.length === 0
+                ? 'عند اعتماد محلات الفراخ وإضافة منتجاتها ستظهر هنا مباشرة.'
+                : 'جرب تغيير التصنيف أو مسح نص البحث لعرض جميع منتجات الفراخ الطازجة.'}
             </p>
           </div>
         ) : (
@@ -791,10 +949,10 @@ export const CustomerMarketplace: React.FC<CustomerMarketplaceProps> = ({
                     <div className="flex items-center justify-between gap-3 pt-1">
                       <div>
                         <div className="text-base font-bold text-slate-900 tabular-nums">
-                          {product.price} ج.س
+                          {formatSDG(getCustomerPrice(product.price))}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          {outOfStock ? 'نفذت الكمية مؤقتاً' : `متاح (${product.stock})`}
+                          {outOfStock ? 'نفذت الكمية مؤقتاً' : 'متاح للطلب'}
                         </div>
                       </div>
 

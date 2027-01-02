@@ -6,6 +6,8 @@ interface SplashScreenProps {
   durationMs?: number;
 }
 
+const SPLASH_IMAGE_URL = '/assets/aistudio/image_03d335c2.png';
+
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   onComplete,
   durationMs = 3000,
@@ -19,75 +21,114 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-emerald-950 text-white px-6 py-12 overflow-hidden"
+      className="fixed inset-0 z-50 flex items-end justify-center md:items-center bg-[#014620] overflow-hidden select-none"
       role="status"
       aria-label="جاري تحميل تطبيق طازج"
     >
-      {/* Subtle architectural radial lighting */}
+      {/* Atmospheric blurred fill visible only on tablets/desktop wider than phone ratio */}
+      <img
+        src={SPLASH_IMAGE_URL}
+        alt=""
+        aria-hidden="true"
+        className="hidden md:block pointer-events-none absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-90"
+      />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(16,185,129,0.22),transparent_62%)]"
+        className="hidden md:block pointer-events-none absolute inset-0 bg-gradient-to-b from-sky-900/15 via-transparent to-[#01391b]/55"
       />
 
-      <div className="h-8" />
-
-      {/* Center Brand Mark */}
+      {/* Full-bleed edge-to-edge stage on phones (exact object-cover + bottom-anchored math),
+          clean centered portrait frame on tablets/desktop. Because the artwork and overlay share
+          this exact 852:1846 box, the animated spinner always hides the static one pixel-for-pixel. */}
       <motion.div
-        initial={{ opacity: 0, y: 14, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 flex flex-col items-center text-center"
+        initial={{ opacity: 0.94, scale: 1.015 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 shrink-0 w-[max(100vw,calc(100dvh*852/1846))] md:w-[min(100vw,calc(100dvh*852/1846))] aspect-[852/1846] md:shadow-2xl overflow-hidden"
       >
-        <div className="w-24 h-24 rounded-3xl bg-white/10 border border-white/15 backdrop-blur-md flex items-center justify-center shadow-2xl mb-6">
-          <svg
-            viewBox="0 0 64 64"
-            fill="none"
-            className="w-12 h-12 text-emerald-300"
-            aria-hidden="true"
+        <img
+          src={SPLASH_IMAGE_URL}
+          alt="طازج — نجمع المحلات ... نقرب الخيارات"
+          className="w-full h-full object-cover block"
+          draggable={false}
+        />
+
+        {/* Seamless dark emerald patch hiding the static spinner/text baked into the bottom wave */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-[32%] right-[32%] top-[89.2%] bottom-[2.4%] rounded-full bg-gradient-to-b from-[#02642b] via-[#025726] to-[#024d23] blur-[3px]"
+        />
+
+        {/* Live animated loading spinner + Arabic status text + 3s progress bar */}
+        <div className="absolute left-[20%] right-[20%] top-[89%] bottom-[1.8%] flex flex-col items-center justify-center gap-1.5 pb-[env(safe-area-inset-bottom)]">
+          <div className="relative w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center">
+            <svg
+              viewBox="0 0 48 48"
+              className="w-full h-full animate-spin"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="tazajSplashSpinnerGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#FFFFFF" />
+                  <stop offset="55%" stopColor="#A3E635" />
+                  <stop offset="100%" stopColor="#166534" stopOpacity="0.15" />
+                </linearGradient>
+              </defs>
+              <circle
+                cx="24"
+                cy="24"
+                r="19"
+                fill="none"
+                stroke="#14532D"
+                strokeOpacity="0.55"
+                strokeWidth="4"
+              />
+              <circle
+                cx="24"
+                cy="24"
+                r="19"
+                fill="none"
+                stroke="url(#tazajSplashSpinnerGrad)"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray="82 120"
+              />
+            </svg>
+          </div>
+
+          <div
+            className="flex items-center justify-center text-sm sm:text-base font-semibold text-white tracking-wide drop-shadow-sm"
+            dir="rtl"
           >
-            <path
-              d="M32 10C21.5 10 13 18.5 13 29C13 38.2 19.6 45.9 28.4 47.6C29.6 47.8 30.8 48 32 48C42.5 48 51 39.5 51 29C51 23.4 48.6 18.4 44.7 14.9"
-              stroke="currentColor"
-              strokeWidth="3.2"
-              strokeLinecap="round"
-            />
-            <path
-              d="M32 54V30M32 30C32 23.4 37.4 18 44 18C44 24.6 38.6 30 32 30ZM32 35C27 35 23 31 23 26C28 26 32 30 32 35Z"
-              stroke="#FFFFFF"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
+            <span>جاري التحميل</span>
+            <span className="inline-flex mr-0.5 w-4 justify-start" aria-hidden="true">
+              {[0, 0.22, 0.44].map((delay, idx) => (
+                <motion.span
+                  key={idx}
+                  initial={{ opacity: 0.2 }}
+                  animate={{ opacity: [0.2, 1, 0.2] }}
+                  transition={{
+                    duration: 1.1,
+                    repeat: Infinity,
+                    delay,
+                    ease: 'easeInOut',
+                  }}
+                >
+                  .
+                </motion.span>
+              ))}
+            </span>
+          </div>
 
-        <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white">
-          طازج
-        </h1>
-        <p className="text-base sm:text-lg text-emerald-100/90 mt-2.5 font-medium tracking-wide">
-          نقرب الجودة إليك
-        </p>
-      </motion.div>
-
-      {/* Bottom 3-Second Progress Indicator */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.4, delay: 0.15 }}
-        className="relative z-10 w-full max-w-[220px] flex flex-col items-center gap-3 pb-safe"
-      >
-        <div className="w-full h-1 rounded-full bg-white/15 overflow-hidden">
-          <motion.div
-            initial={{ scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            transition={{ duration: durationMs / 1000, ease: 'linear' }}
-            style={{ transformOrigin: 'right center' }}
-            className="h-full w-full bg-emerald-400 rounded-full"
-          />
+          <div className="w-32 max-w-[78%] h-1 rounded-full bg-white/20 overflow-hidden mt-0.5">
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: durationMs / 1000, ease: 'linear' }}
+              className="h-full w-full origin-right rounded-full bg-gradient-to-l from-white via-lime-300 to-emerald-400"
+            />
+          </div>
         </div>
-        <span className="text-xs text-emerald-200/75">
-          سوق الدواجن الطازجة الأول
-        </span>
       </motion.div>
     </div>
   );

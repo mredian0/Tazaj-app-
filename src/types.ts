@@ -4,7 +4,7 @@ export type ProductCategory = 'all' | 'whole' | 'breast' | 'wings' | 'marinated'
 
 export type ShopStatus = 'approved' | 'pending' | 'suspended';
 
-export type PaymentMethod = 'bank_khartoum' | 'bank_omdurman' | 'cod';
+export type PaymentMethod = 'bank_khartoum' | 'bank_omdurman' | 'cod' | 'wallet';
 
 export type OrderStatus =
   | 'pending'
@@ -18,11 +18,11 @@ export interface UserAccount {
   name: string;
   email: string;
   phone: string;
-  password: string;
   role: AccountRole;
   city: string;
   address?: string;
   shopId?: string;
+  walletBalance?: number;
 }
 
 export interface MerchantShop {
@@ -31,19 +31,22 @@ export interface MerchantShop {
   name: string;
   city: string;
   district: string;
-  phone: string;
+  businessPhone: string;
   rating: number;
   reviewCount: number;
   deliveryMinutes: number;
   status: ShopStatus;
   avatarUrl: string;
   licenseNumber: string;
+  lat?: number;
+  lng?: number;
   createdAt: string;
 }
 
 export interface ChickenProduct {
   id: string;
   shopId: string;
+  ownerId: string;
   name: string;
   category: Exclude<ProductCategory, 'all'>;
   weightLabel: string;
@@ -55,6 +58,7 @@ export interface ChickenProduct {
   description: string;
   cutOptions: string[];
   freshnessLabel: string;
+  createdAt?: string;
 }
 
 export interface CartItem {
@@ -79,7 +83,10 @@ export interface Order {
   customerName: string;
   customerPhone: string;
   deliveryAddress: string;
+  deliveryLat?: number;
+  deliveryLng?: number;
   shopId: string;
+  merchantOwnerId: string;
   shopName: string;
   items: OrderItem[];
   subtotal: number;
@@ -88,9 +95,8 @@ export interface Order {
   total: number;
   paymentMethod: PaymentMethod;
   paymentStatus: 'paid' | 'pending_cod' | 'pending_verification';
-  transferReceiptImage?: string;
-  transferReceiptName?: string;
   transferReference?: string;
+  receiptImageUrl?: string;
   status: OrderStatus;
   createdAt: string;
 }
@@ -114,7 +120,8 @@ export type NotificationKind = 'order_status' | 'payment' | 'promo';
 
 export interface AppNotification {
   id: string;
-  userId?: string;
+  userId: string;
+  senderId: string;
   kind: NotificationKind;
   title: string;
   message: string;
@@ -124,4 +131,32 @@ export interface AppNotification {
   targetSection?: 'market' | 'shops' | 'orders';
   targetCategory?: ProductCategory;
   orderId?: string;
+}
+
+export type WalletTopupBank = 'bank_khartoum' | 'bank_omdurman';
+export type WalletTopupStatus = 'pending' | 'approved' | 'rejected';
+
+export interface WalletTopup {
+  id: string;
+  userId: string;
+  customerName: string;
+  customerPhone: string;
+  amount: number;
+  bankMethod: WalletTopupBank;
+  transferReference?: string;
+  receiptImageUrl?: string;
+  status: WalletTopupStatus;
+  createdAt: string;
+  reviewedAt?: string;
+}
+
+export interface PromoBanner {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  targetCategory?: ProductCategory;
+  targetSection?: 'market' | 'shops';
+  isActive: boolean;
+  displayOrder: number;
+  createdAt: string;
 }

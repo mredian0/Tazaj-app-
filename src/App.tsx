@@ -1,12 +1,14 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   ClipboardList,
+  Images,
   Package,
   ShieldCheck,
   ShoppingBag,
   Store,
   User,
+  Wallet,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { TazajProvider, useTazaj } from './context/TazajContext';
@@ -16,12 +18,26 @@ import { AdminPortal } from './components/AdminPortal';
 import { AuthSheet } from './components/AuthSheet';
 import { CartCheckoutSheet } from './components/CartCheckoutSheet';
 import { NotificationCenterSheet } from './components/NotificationCenterSheet';
+import { WalletSheet } from './components/WalletSheet';
 import { SplashScreen } from './components/SplashScreen';
 import { WelcomeAuthScreen } from './components/WelcomeAuthScreen';
+import { GoogleMapsProvider } from './components/GoogleMapsView';
 import { AppNotification, ProductCategory } from './types';
+import { formatSDG } from './utils/pricing';
+import { TAZAJ_IMAGES } from './data/seed';
+import { SafeImage } from './components/SafeImage';
 
 function TazajAppShell() {
-  const { currentUser, cart, notifications, toastMessage } = useTazaj();
+  const {
+    authReady,
+    currentUser,
+    walletBalance,
+    walletTopups,
+    isDemoSession,
+    cart,
+    notifications,
+    toastMessage,
+  } = useTazaj();
 
   const [customerSection, setCustomerSection] = useState<
     'market' | 'shops' | 'orders'
@@ -29,16 +45,17 @@ function TazajAppShell() {
   const [merchantTab, setMerchantTab] = useState<'products' | 'orders'>(
     'products'
   );
-  const [adminTab, setAdminTab] = useState<'shops' | 'products' | 'orders'>(
-    'shops'
-  );
+  const [adminTab, setAdminTab] = useState<
+    'shops' | 'products' | 'orders' | 'topups' | 'banners'
+  >('shops');
 
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<
-    'switch' | 'login' | 'register_customer' | 'register_merchant'
-  >('switch');
+    'account' | 'login' | 'register_customer' | 'register_merchant'
+  >('account');
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isWalletOpen, setIsWalletOpen] = useState(false);
   const [notificationAction, setNotificationAction] = useState<{
     key: number;
     category?: ProductCategory;
@@ -57,6 +74,11 @@ function TazajAppShell() {
         (n) => !n.isRead && (!n.userId || n.userId === currentUser?.id)
       ).length,
     [notifications, currentUser?.id]
+  );
+
+  const pendingTopupsCount = useMemo(
+    () => walletTopups.filter((t) => t.status === 'pending').length,
+    [walletTopups]
   );
 
   const handleSelectNotification = (notif: AppNotification) => {
@@ -78,7 +100,7 @@ function TazajAppShell() {
   };
 
   const openAuth = (
-    mode: 'switch' | 'login' | 'register_customer' | 'register_merchant' = 'switch'
+    mode: 'account' | 'login' | 'register_customer' | 'register_merchant' = 'account'
   ) => {
     setAuthInitialMode(mode);
     setIsAuthOpen(true);
@@ -100,24 +122,53 @@ function TazajAppShell() {
         )}
       </AnimatePresence>
 
-      {!showSplash && !currentUser && <WelcomeAuthScreen />}
+      {!showSplash && !authReady && (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+          <div className="text-center space-y-2">
+            <div className="w-8 h-8 border-2 border-emerald-700 border-t-transparent rounded-full animate-spin mx-auto" />
+            <div className="text-xs font-medium text-slate-600">
+              جاري التحقق من الحساب...
+            </div>
+          </div>
+        </div>
+      )}
 
-      {!showSplash && currentUser && (
+      {!showSplash && authReady && !currentUser && <WelcomeAuthScreen />}
+
+      {!showSplash && authReady && currentUser && (
         <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Desktop 3-Zone Top Bar */}
       <header className="hidden md:flex sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-6 lg:px-10 items-center justify-between gap-8">
         {/* Zone 1: Brand Wordmark */}
-        <button
-          type="button"
-          onClick={() => {
-            if (role === 'customer') setCustomerSection('market');
-            if (role === 'merchant') setMerchantTab('products');
-            if (role === 'admin') setAdminTab('shops');
-          }}
-          className="text-xl font-bold tracking-tight text-emerald-800 whitespace-nowrap shrink-0"
-        >
-          طازج
-        </button>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (role === 'customer') setCustomerSection('market');
+              if (role === 'merchant') setMerchantTab('products');
+              if (role === 'admin') setAdminTab('shops');
+            }}
+            className="inline-flex items-center gap-2 text-xl font-bold tracking-tight text-emerald-800 whitespace-nowrap shrink-0"
+          >
+            <span className="w-8 h-8 rounded-xl bg-white border border-emerald-200/80 shadow-xs overflow-hidden flex items-center justify-center p-0.5 shrink-0">
+              <SafeImage
+                src={TAZAJ_IMAGES.logo}
+                alt="شعار طازج"
+                className="w-full h-full object-contain"
+              />
+            </span>
+            <span>طازج</span>
+          </button>
+          {isDemoSession && (
+            <button
+              type="button"
+              onClick={() => openAuth('account')}
+              className="px-2 py-0.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-semibold whitespace-nowrap shrink-0"
+            >
+              وضع التجربة
+            </button>
+          )}
+        </div>
 
         {/* Zone 2: Concise Single-Line Navigation Links */}
         <nav className="flex items-center gap-6 text-sm font-medium text-slate-600">
@@ -221,22 +272,59 @@ function TazajAppShell() {
               >
                 الطلبات
               </button>
+              <button
+                type="button"
+                onClick={() => setAdminTab('topups')}
+                className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                  adminTab === 'topups'
+                    ? 'text-slate-900 font-semibold underline underline-offset-8 decoration-emerald-700 decoration-2'
+                    : 'hover:text-slate-900'
+                }`}
+              >
+                <span>شحن المحافظ</span>
+                {pendingTopupsCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold inline-flex items-center justify-center tabular-nums">
+                    {pendingTopupsCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminTab('banners')}
+                className={`whitespace-nowrap shrink-0 transition-colors ${
+                  adminTab === 'banners'
+                    ? 'text-slate-900 font-semibold underline underline-offset-8 decoration-emerald-700 decoration-2'
+                    : 'hover:text-slate-900'
+                }`}
+              >
+                البانر الإعلاني
+              </button>
             </>
           )}
 
           <button
             type="button"
-            onClick={() => openAuth('switch')}
+            onClick={() => openAuth('account')}
             className="whitespace-nowrap shrink-0 hover:text-slate-900 transition-colors"
           >
             الحسابات
           </button>
         </nav>
 
-        {/* Zone 3: Notification Bell + Primary Cart Action */}
+        {/* Zone 3: Wallet + Notification Bell + Primary Cart Action */}
         <div className="shrink-0 flex items-center gap-2">
           {role === 'customer' ? (
             <>
+              <button
+                type="button"
+                onClick={() => setIsWalletOpen(true)}
+                aria-label="شحن المحفظة"
+                className="min-h-[42px] px-3 rounded-xl border border-emerald-700/30 bg-emerald-50/70 hover:bg-emerald-100/70 text-emerald-900 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Wallet className="w-4 h-4 text-emerald-700" />
+                <span>المحفظة:</span>
+                <span className="tabular-nums">{formatSDG(walletBalance)}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setIsNotificationsOpen(true)}
@@ -264,7 +352,7 @@ function TazajAppShell() {
           ) : (
             <button
               type="button"
-              onClick={() => openAuth('switch')}
+              onClick={() => openAuth('account')}
               className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
             >
               <User className="w-4 h-4" />
@@ -278,19 +366,46 @@ function TazajAppShell() {
       <header className="md:hidden sticky top-0 z-30 h-[52px] pt-safe bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 flex items-center justify-between gap-3">
         <button
           type="button"
-          onClick={() => openAuth('switch')}
+          onClick={() => openAuth('account')}
           aria-label="إدارة الحسابات"
           className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-700"
         >
           <User className="w-5 h-5" />
         </button>
 
-        <span className="text-base font-bold text-emerald-800 truncate">
-          طازج
-        </span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="w-7 h-7 rounded-lg bg-white border border-emerald-200/80 shadow-xs overflow-hidden flex items-center justify-center p-0.5 shrink-0">
+            <SafeImage
+              src={TAZAJ_IMAGES.logo}
+              alt="شعار طازج"
+              className="w-full h-full object-contain"
+            />
+          </span>
+          <span className="text-base font-bold text-emerald-800 truncate">
+            طازج
+          </span>
+          {isDemoSession && (
+            <button
+              type="button"
+              onClick={() => openAuth('account')}
+              className="px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold whitespace-nowrap shrink-0"
+            >
+              تجريبي
+            </button>
+          )}
+        </div>
 
         {role === 'customer' ? (
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setIsWalletOpen(true)}
+              aria-label="شحن المحفظة"
+              className="min-h-[38px] px-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold inline-flex items-center gap-1 tabular-nums"
+            >
+              <Wallet className="w-3.5 h-3.5" />
+              <span>شحن المحفظة</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsNotificationsOpen(true)}
@@ -317,7 +432,7 @@ function TazajAppShell() {
         ) : (
           <button
             type="button"
-            onClick={() => openAuth('switch')}
+            onClick={() => openAuth('account')}
             className="min-h-[44px] px-2 text-xs font-semibold text-slate-700 whitespace-nowrap"
           >
             {role === 'merchant' ? 'التاجر' : 'الإدارة'}
@@ -350,18 +465,18 @@ function TazajAppShell() {
       {/* Clean Quiet Footer (Desktop) */}
       <footer className="hidden md:block border-t border-slate-200/80 bg-white py-5 px-6 lg:px-10">
         <div className="max-w-7xl mx-auto flex items-center justify-between text-xs text-slate-500">
-          <span>طازج — نقرب الجودة إليك</span>
+          <span>طازج — نجمع المحلات … نقرب الخيارات</span>
           <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={() => openAuth('register_merchant')}
               className="hover:text-slate-900 transition-colors"
             >
-              سجل محل الدجاج الخاص بك
+              سجل محل الفراخ الخاص بك
             </button>
             <button
               type="button"
-              onClick={() => openAuth('switch')}
+              onClick={() => openAuth('account')}
               className="hover:text-slate-900 transition-colors"
             >
               تبديل نوع الحساب
@@ -415,7 +530,7 @@ function TazajAppShell() {
             </button>
             <button
               type="button"
-              onClick={() => openAuth('switch')}
+              onClick={() => openAuth('account')}
               className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-slate-500"
             >
               <User className="w-5 h-5" />
@@ -452,7 +567,7 @@ function TazajAppShell() {
             </button>
             <button
               type="button"
-              onClick={() => openAuth('switch')}
+              onClick={() => openAuth('account')}
               className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-slate-500"
             >
               <User className="w-5 h-5" />
@@ -462,7 +577,7 @@ function TazajAppShell() {
         )}
 
         {role === 'admin' && (
-          <div className="grid grid-cols-4 h-[60px] items-center">
+          <div className="grid grid-cols-6 h-[60px] items-center">
             <button
               type="button"
               onClick={() => setAdminTab('shops')}
@@ -473,7 +588,7 @@ function TazajAppShell() {
               }`}
             >
               <Store className="w-5 h-5" />
-              <span className="text-[11px]">المحلات</span>
+              <span className="text-[10px]">المحلات</span>
             </button>
             <button
               type="button"
@@ -485,7 +600,7 @@ function TazajAppShell() {
               }`}
             >
               <Package className="w-5 h-5" />
-              <span className="text-[11px]">المنتجات</span>
+              <span className="text-[10px]">المنتجات</span>
             </button>
             <button
               type="button"
@@ -497,15 +612,44 @@ function TazajAppShell() {
               }`}
             >
               <ShieldCheck className="w-5 h-5" />
-              <span className="text-[11px]">الطلبات</span>
+              <span className="text-[10px]">الطلبات</span>
             </button>
             <button
               type="button"
-              onClick={() => openAuth('switch')}
+              onClick={() => setAdminTab('topups')}
+              className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 ${
+                adminTab === 'topups'
+                  ? 'text-emerald-700 font-semibold'
+                  : 'text-slate-500'
+              }`}
+            >
+              <Wallet className="w-5 h-5" />
+              <span className="text-[10px]">المحافظ</span>
+              {pendingTopupsCount > 0 && (
+                <span className="absolute top-1 left-1 min-w-[16px] h-4 px-1 rounded-md bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {pendingTopupsCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab('banners')}
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 ${
+                adminTab === 'banners'
+                  ? 'text-emerald-700 font-semibold'
+                  : 'text-slate-500'
+              }`}
+            >
+              <Images className="w-5 h-5" />
+              <span className="text-[10px]">البانر</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openAuth('account')}
               className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-slate-500"
             >
               <User className="w-5 h-5" />
-              <span className="text-[11px]">الحسابات</span>
+              <span className="text-[10px]">الحساب</span>
             </button>
           </div>
         )}
@@ -516,6 +660,7 @@ function TazajAppShell() {
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
         initialMode={authInitialMode}
+        onOpenWallet={() => setIsWalletOpen(true)}
       />
 
       <CartCheckoutSheet
@@ -526,12 +671,21 @@ function TazajAppShell() {
           openAuth('login');
         }}
         onOrderCompleted={() => setCustomerSection('orders')}
+        onOpenWallet={() => {
+          setIsCartOpen(false);
+          setIsWalletOpen(true);
+        }}
       />
 
       <NotificationCenterSheet
         isOpen={isNotificationsOpen}
         onClose={() => setIsNotificationsOpen(false)}
         onSelectNotification={handleSelectNotification}
+      />
+
+      <WalletSheet
+        isOpen={isWalletOpen}
+        onClose={() => setIsWalletOpen(false)}
       />
         </div>
       )}
@@ -551,9 +705,35 @@ function TazajAppShell() {
 }
 
 export default function App() {
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const handleQuota = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleQuota);
+  }, []);
+
   return (
-    <TazajProvider>
-      <TazajAppShell />
-    </TazajProvider>
+    <GoogleMapsProvider>
+      {mapsQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+      <TazajProvider>
+        <TazajAppShell />
+      </TazajProvider>
+    </GoogleMapsProvider>
   );
 }

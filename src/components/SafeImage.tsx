@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Package } from 'lucide-react';
+import { isSafeImageSrc } from '../utils/imageCompression';
 
 interface SafeImageProps {
   src: string;
@@ -16,7 +17,11 @@ export const SafeImage: React.FC<SafeImageProps> = ({
 }) => {
   const [hasError, setHasError] = useState(false);
 
-  if (hasError || !src) {
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
+
+  if (hasError || !isSafeImageSrc(src)) {
     return (
       <div
         role="img"

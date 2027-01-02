@@ -1,0 +1,702 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public/non-PII user identity and marketplace role (customer or merchant). Admin privileges are strictly stored in /admins/{userId} or verified admin email.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Full display name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "merchant"],
+          "description": "Account role within marketplace."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50,
+          "description": "Sudan city name."
+        },
+        "shopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Associated shop document ID for merchants."
+        },
+        "walletBalance": {
+          "type": "number",
+          "description": "Customer Tazaj wallet balance in SDG."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["id", "name", "role", "city", "createdAt"]
+    },
+    "UserContactPrivate": {
+      "title": "UserContactPrivate",
+      "description": "Isolated PII document storing user email, phone number, and delivery address.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 150,
+          "description": "User email address."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30,
+          "description": "User phone number."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Delivery street address."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["email", "phone", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Trusted admin role assignment document.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 150,
+          "description": "Admin verified email."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "MerchantShop": {
+      "title": "MerchantShop",
+      "description": "Registered poultry shop listing in Tazaj marketplace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50
+        },
+        "district": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "businessPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30,
+          "description": "Public business hotline displayed to customers for order follow-up."
+        },
+        "rating": {
+          "type": "number"
+        },
+        "reviewCount": {
+          "type": "number"
+        },
+        "deliveryMinutes": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["approved", "pending", "suspended"]
+        },
+        "avatarUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "licenseNumber": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "lat": {
+          "type": "number",
+          "description": "Shop latitude coordinate from Google Maps."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Shop longitude coordinate from Google Maps."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "city",
+        "district",
+        "businessPhone",
+        "rating",
+        "reviewCount",
+        "deliveryMinutes",
+        "status",
+        "avatarUrl",
+        "licenseNumber",
+        "createdAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Poultry product sold by a merchant shop with merchant net price (customers pay +3,000 SDG Tazaj fee per item).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["whole", "breast", "wings", "marinated"]
+        },
+        "weightLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "price": {
+          "type": "number"
+        },
+        "stock": {
+          "type": "number"
+        },
+        "isAvailable": {
+          "type": "boolean"
+        },
+        "isApprovedByAdmin": {
+          "type": "boolean"
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220000,
+          "description": "Local asset path, HTTPS URL, or compressed base64 image data URL for the product photo."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "cutOptions": {
+          "type": "array"
+        },
+        "freshnessLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "shopId",
+        "ownerId",
+        "name",
+        "category",
+        "weightLabel",
+        "price",
+        "stock",
+        "isAvailable",
+        "isApprovedByAdmin",
+        "imageUrl",
+        "description",
+        "cutOptions",
+        "freshnessLabel",
+        "createdAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order for a specific shop. Bank transfers store receiptImageUrl (compressed image data URL) and optional 4-digit transferReference.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 250
+        },
+        "deliveryLat": {
+          "type": "number",
+          "description": "Customer actual delivery latitude coordinate."
+        },
+        "deliveryLng": {
+          "type": "number",
+          "description": "Customer actual delivery longitude coordinate."
+        },
+        "shopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "merchantOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "items": {
+          "type": "array"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "deliveryFee": {
+          "type": "number"
+        },
+        "platformCommission": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["bank_khartoum", "bank_omdurman", "cod", "wallet"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["paid", "pending_cod", "pending_verification"]
+        },
+        "transferReference": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "receiptImageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240000,
+          "description": "Compressed base64 image data URL or HTTPS image URL of the bank transfer receipt."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "preparing", "on_the_way", "delivered", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderNumber",
+        "customerId",
+        "customerName",
+        "customerPhone",
+        "deliveryAddress",
+        "shopId",
+        "merchantOwnerId",
+        "shopName",
+        "items",
+        "subtotal",
+        "deliveryFee",
+        "platformCommission",
+        "total",
+        "paymentMethod",
+        "paymentStatus",
+        "status",
+        "createdAt"
+      ]
+    },
+    "CustomerReview": {
+      "title": "CustomerReview",
+      "description": "Verified or public customer rating and review for a shop or product.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["product", "shop"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "rating": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 500
+        },
+        "verifiedPurchase": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "targetType",
+        "targetId",
+        "shopId",
+        "customerId",
+        "customerName",
+        "rating",
+        "comment",
+        "verifiedPurchase",
+        "createdAt"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Order status and payment notifications scoped to a recipient user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["order_status", "payment", "promo"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "isRead": {
+          "type": "boolean"
+        },
+        "actionLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "targetSection": {
+          "type": "string",
+          "enum": ["market", "shops", "orders"]
+        },
+        "targetCategory": {
+          "type": "string",
+          "enum": ["all", "whole", "breast", "wings", "marinated"]
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "senderId",
+        "kind",
+        "title",
+        "message",
+        "createdAt",
+        "isRead"
+      ]
+    },
+    "WalletTopup": {
+      "title": "WalletTopup",
+      "description": "Customer wallet top-up request with bank transfer proof reviewed by admin before crediting walletBalance.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 30
+        },
+        "amount": {
+          "type": "number",
+          "description": "Top-up amount in SDG (1,000 to 10,000,000)."
+        },
+        "bankMethod": {
+          "type": "string",
+          "enum": ["bank_khartoum", "bank_omdurman"]
+        },
+        "transferReference": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "receiptImageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "customerName",
+        "customerPhone",
+        "amount",
+        "bankMethod",
+        "status",
+        "createdAt"
+      ]
+    },
+    "PromoBanner": {
+      "title": "PromoBanner",
+      "description": "Promotional banner images displayed to customers and managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240000,
+          "description": "Banner image URL, local asset path, or compressed base64 data URL."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "targetCategory": {
+          "type": "string",
+          "enum": ["all", "whole", "breast", "wings", "marinated"]
+        },
+        "targetSection": {
+          "type": "string",
+          "enum": ["market", "shops"]
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "displayOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "imageUrl", "isActive", "displayOrder", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public/non-PII user profiles keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserContactPrivate" },
+      "description": "Private PII contact document (contact) readable/writable only by the user or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Admin authorization registry."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/MerchantShop" },
+      "description": "Merchant poultry shops with approval status."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Poultry products linked to shops and owners."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders containing 4-digit transferReference for bank transfers."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/CustomerReview" },
+      "description": "Customer product and shop reviews."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Per-user order status and payment notifications."
+    },
+    "/walletTopups/{topupId}": {
+      "schema": { "$ref": "#/entities/WalletTopup" },
+      "description": "Customer wallet top-up requests pending admin approval."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/PromoBanner" },
+      "description": "Customer marketplace promotional banner images managed by admins."
+    }
+  }
+}

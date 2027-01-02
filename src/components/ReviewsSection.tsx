@@ -102,7 +102,9 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
     setIsFormOpen((prev) => !prev);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     if (!currentUser) {
@@ -110,13 +112,15 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
       else setFormError('يرجى تسجيل الدخول لإضافة تقييمك.');
       return;
     }
-    const res = addReview({
+    setIsSubmitting(true);
+    const res = await addReview({
       targetType,
       targetId,
       shopId,
       rating,
       comment,
     });
+    setIsSubmitting(false);
     if (!res.ok) {
       setFormError(res.error ?? 'تعذر نشر التقييم');
       return;
@@ -258,9 +262,10 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
             </button>
             <button
               type="submit"
-              className="min-h-[40px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors"
+              disabled={isSubmitting}
+              className="min-h-[40px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
             >
-              نشر التقييم
+              {isSubmitting ? 'جاري النشر...' : 'نشر التقييم'}
             </button>
           </div>
         </form>

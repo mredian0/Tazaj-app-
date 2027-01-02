@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, TrendingDown, TrendingUp } from 'lucide-react';
 import { Order } from '../types';
+import { formatSDG } from '../utils/pricing';
 
 interface SalesAnalyticsChartProps {
   orders: Order[];
@@ -345,7 +346,7 @@ export const SalesAnalyticsChart: React.FC<SalesAnalyticsChartProps> = ({
               : 'مبيعات آخر 4 أسابيع'}
           </div>
           <div className="text-base sm:text-lg font-bold text-slate-900 tabular-nums mt-0.5">
-            {totalPeriodSales} ج.س
+            {formatSDG(totalPeriodSales)}
           </div>
         </div>
         <div>
@@ -361,14 +362,14 @@ export const SalesAnalyticsChart: React.FC<SalesAnalyticsChartProps> = ({
         <div>
           <div className="text-[11px] text-slate-500">
             {mode === 'admin'
-              ? 'عمولة طازج في الفترة'
+              ? 'رسوم طازج في الفترة'
               : timeframe === 'daily'
               ? 'أعلى يوم أداءً'
               : 'أعلى أسبوع أداءً'}
           </div>
           <div className="text-sm sm:text-base font-bold text-slate-900 tabular-nums mt-0.5 truncate">
             {mode === 'admin'
-              ? `${totalPeriodCommission} ج.س`
+              ? formatSDG(totalPeriodCommission)
               : peakBucket?.shortLabel ?? '—'}
           </div>
         </div>
@@ -581,7 +582,7 @@ export const SalesAnalyticsChart: React.FC<SalesAnalyticsChartProps> = ({
             <div>
               <div className="text-slate-500">المبيعات</div>
               <div className="font-bold text-slate-900 text-sm">
-                {selectedBucket.sales} ج.س
+                {formatSDG(selectedBucket.sales)}
               </div>
             </div>
             <div>
@@ -592,14 +593,14 @@ export const SalesAnalyticsChart: React.FC<SalesAnalyticsChartProps> = ({
             </div>
             <div>
               <div className="text-slate-500">
-                {mode === 'admin' ? 'العمولة (10%)' : 'متوسط الطلب'}
+                {mode === 'admin' ? 'رسوم طازج الثابتة' : 'متوسط الطلب'}
               </div>
               <div className="font-bold text-slate-900 text-sm">
                 {mode === 'admin'
-                  ? `${selectedBucket.commission} ج.س`
+                  ? formatSDG(selectedBucket.commission)
                   : selectedBucket.ordersCount > 0
-                  ? `${Math.round(selectedBucket.sales / selectedBucket.ordersCount)} ج.س`
-                  : '0 ج.س'}
+                  ? formatSDG(Math.round(selectedBucket.sales / selectedBucket.ordersCount))
+                  : formatSDG(0)}
               </div>
             </div>
           </div>

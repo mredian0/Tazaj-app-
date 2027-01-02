@@ -225,7 +225,7 @@ export const NotificationCenterSheet: React.FC<NotificationCenterSheetProps> = (
                 لا توجد إشعارات حالياً
               </div>
               <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                ستظهر هنا تنبيهات تحديث حالة طلباتك وتأكيد التحويلات البنكية وأحدث عروض الدجاج الطازج.
+                ستظهر هنا تنبيهات تحديث حالة طلباتك وتأكيد التحويلات البنكية وأحدث عروض الفراخ الطازجة.
               </p>
             </div>
           ) : (
